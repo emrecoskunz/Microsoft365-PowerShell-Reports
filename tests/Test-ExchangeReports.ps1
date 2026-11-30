@@ -1,0 +1,58 @@
+# Synthetic test fixtures; never connect to a tenant.
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
+$null = New-Item -ItemType Directory -Path $tmp
+function Assert-That([bool]$Condition, [string]$Message) {
+    if (-not $Condition) { throw $Message }
+}
+function Get-DistributionGroup {
+    param([string]$ResultSize)
+    if ($ResultSize -ne 'Unlimited') { throw 'Expected unlimited groups' }
+    [pscustomobject]@{DisplayName='Restricted';PrimarySmtpAddress='restricted@example.com';RequireSenderAuthenticationEnabled=$true}
+    [pscustomobject]@{DisplayName='External';PrimarySmtpAddress='external@example.com';RequireSenderAuthenticationEnabled=$false}
+    [pscustomobject]@{DisplayName='Unknown';PrimarySmtpAddress='unknown@example.com';RequireSenderAuthenticationEnabled=$null}
+}
+function Get-DistributionGroupMember {
+    param([string]$Identity,[string]$ResultSize)
+    if ($ResultSize -ne 'Unlimited') { throw 'Expected unlimited members' }
+    if ($Identity -eq 'restricted@example.com') {
+        [pscustomobject]@{Name='Synthetic member';PrimarySmtpAddress='member@example.com';RecipientTypeDetails='UserMailbox'}
+    }
+}
+function Get-AcceptedDomain {
+    [pscustomobject]@{DomainName='example.com'}
+    [pscustomobject]@{DomainName='example.net'}
+}
+function Get-EXOMailbox {
+    param([string]$ResultSize,[string[]]$Properties)
+    if ($ResultSize -ne 'Unlimited' -or $Properties -notcontains 'UserPrincipalName') { throw 'Expected required mailbox properties' }
+    [pscustomobject]@{UserPrincipalName='first@EXAMPLE.COM'}
+    [pscustomobject]@{UserPrincipalName='second@notexample.com'}
+}
+try {
+    $sender = Join-Path $tmp 'sender.csv'
+    & (Join-Path $root 'Allow-Disallow-External-Senders.ps1') -OutputPath $sender -Mode All
+    $s = @(Import-Csv $sender)
+    Assert-That ($s.Count -eq 3) 'All mode must preserve all three states'
+    Assert-That (($s | Where-Object DisplayName -eq 'Unknown').SenderAuthenticationState -eq 'Unknown') 'Missing value must not be interpreted as external allowed'
+    $only = Join-Path $tmp 'restricted.csv'
+    & (Join-Path $root 'Allow-Disallow-External-Senders.ps1') -OutputPath $only
+    Assert-That (@(Import-Csv $only).Count -eq 1) 'Default mode must preserve restricted filtering'
+    $domain = Join-Path $tmp 'domains.csv'
+    & (Join-Path $root 'Domain-User-Counts-Report.ps1') -OutputPath $domain
+    $d = @(Import-Csv $domain)
+    Assert-That (($d | Where-Object DomainName -eq 'example.com').MailboxUpnCount -eq '1') 'Domain suffix must match exactly and case-insensitively'
+    Assert-That (($d | Where-Object DomainName -eq 'example.net').MailboxUpnCount -eq '0') 'Zero counts must be preserved'
+    $members = Join-Path $tmp 'members.csv'
+    & (Join-Path $root 'Members-in-the-group.ps1') -OutputPath $members
+    $m = @(Import-Csv $members)
+    Assert-That ($m.Count -eq 3) 'Empty groups must be visible'
+    Assert-That (@($m | Where-Object MembershipState -eq 'Empty').Count -eq 2) 'Expected two empty groups'
+    $blocked = $false
+    try { & (Join-Path $root 'Members-in-the-group.ps1') -OutputPath $members } catch { $blocked = $_.Exception.Message -match 'already exists' }
+    Assert-That $blocked 'Existing report must not be overwritten'
+    Write-Host 'PASS: synthetic Exchange reporting behavior'
+} finally {
+    Remove-Item -LiteralPath $tmp -Recurse -Force
+}

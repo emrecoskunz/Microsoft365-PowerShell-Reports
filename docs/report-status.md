@@ -1,30 +1,26 @@
-# Report status and modernization
-
-The repository includes seven reporting scripts. This document separates modernization work from verified behavior.
+# Report status and limitations
 
 | Script | Status |
 | --- | --- |
-| Mailbox-storage-usage.ps1 | Updated to use Exchange Online REST-backed cmdlets; requires live tenant validation |
-| Allow-Disallow-External-Senders.ps1 | Existing read-only distribution group report; review pending |
+| Mailbox-storage-usage.ps1 | Modernized Exchange Online cmdlets; live validation pending |
+| Allow-Disallow-External-Senders.ps1 | Existing distribution group report; review pending |
 | Domain-User-Counts-Report.ps1 | Existing report; review pending |
 | Members-in-the-group.ps1 | Existing report; review pending |
-| MFA-Status.ps1 | Legacy MSOnline dependency; migrate to Microsoft Graph |
-| Users-who-have-not-logged-in-for-90-days.ps1 | Legacy AzureAD dependency; migrate to Microsoft Graph and distinguish missing sign-in data |
-| When-was-the-last-time-the-user-logged-in.ps1 | Legacy AzureAD dependency; migrate to Microsoft Graph |
+| MFA-Status.ps1 | Microsoft Graph registration report; live validation pending |
+| Users-who-have-not-logged-in-for-90-days.ps1 | Graph successful sign-in timestamps; live validation pending |
+| When-was-the-last-time-the-user-logged-in.ps1 | Graph sign-in events; live validation pending |
 
-## Mailbox storage report
+## Important interpretation
 
-Connect to an authorized Exchange Online tenant with appropriate read permissions, then run:
+- MFA registration and capability are not MFA enforcement. The registration endpoint may omit users, including disabled accounts.
+- Last successful sign-in is distinct from a sign-in attempt. Missing historical data remains Unknown and is not evidence of inactivity.
+- Sign-in reports contain available events, not all historical activity. The default Graph sign-in endpoint returns interactive sign-ins; retention and licensing vary.
+- Legacy Exchange scripts may use hard-coded output locations or older cmdlets. Review before use.
+- Synthetic offline tests cannot prove tenant permission, data completeness or runtime API compatibility.
 
-```powershell
-Connect-ExchangeOnline -UserPrincipalName admin@example.com
-./Mailbox-storage-usage.ps1 -OutputPath ./MailboxStorageUsageReport.csv
-```
+## References
 
-The report includes mailbox display name, primary SMTP address, item count and total item size. It stops on retrieval errors, does not overwrite existing reports and performs no tenant configuration changes. This is not a quota or compliance report.
-
-References:
 - https://learn.microsoft.com/en-us/powershell/module/exchange/get-exomailboxstatistics
-- https://learn.microsoft.com/en-us/powershell/module/exchange/get-exomailbox
-
-Run the syntax checks offline before submitting a change. A syntax pass does not validate cloud permissions, service behavior or report accuracy.
+- https://learn.microsoft.com/en-us/graph/api/authenticationmethodsroot-list-userregistrationdetails
+- https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts
+- https://learn.microsoft.com/en-us/graph/api/signin-list

@@ -55,7 +55,7 @@ Disconnect-MgGraph
 | Accepted domain counts | Mailbox UPN suffix counts, not total Entra users |
 | Group membership | Direct memberships and empty groups; no recursive expansion |
 
-Cloud APIs can return incomplete results due to retention, licensing and permissions; empty data is not evidence of compliance. Modernized scripts do not overwrite existing CSVs and stop on retrieval errors. Store exports securely; when opening in a spreadsheet import untrusted text columns as text to avoid formula interpretation. Do not commit actual reports.
+Cloud APIs can return incomplete results due to retention, licensing and permissions; empty data is not evidence of compliance. Modernized scripts do not overwrite existing CSVs and stop on retrieval errors. Store exports securely and do not commit actual reports. All seven scripts now use a shared CSV conversion that prefixes potentially formula-like string values (including selected control-character and fullwidth variants) with an apostrophe. This intentionally changes those CSV fields; numeric and boolean values remain unchanged. Download or clone the entire repository because scripts depend on `lib/ReportCsv.ps1`. CSV quoting and prefixing are not universal protection: when opening reports in a spreadsheet, import untrusted columns as text, do not enable active content, and do not assume an exported/re-saved file remains safe. See [report status](docs/report-status.md) for compatibility notes.
 
 ## Development and contribution
 

@@ -9,7 +9,7 @@ function Assert-That([bool]$Condition, [string]$Message) {
 function Get-MgReportAuthenticationMethodUserRegistrationDetail {
     param([switch]$All)
     if (-not $All) { throw 'Expected pagination' }
-    [pscustomobject]@{UserPrincipalName='test@example.com'; UserDisplayName='Test'; IsMfaRegistered=$true; IsMfaCapable=$true; MethodsRegistered=@('exampleMethod')}
+    [pscustomobject]@{UserPrincipalName='test@example.com'; UserDisplayName='=1+1'; IsMfaRegistered=$true; IsMfaCapable=$true; MethodsRegistered=@('exampleMethod')}
 }
 function Get-MgUser {
     param([switch]$All, [string[]]$Property)
@@ -28,6 +28,7 @@ try {
     & (Join-Path $root 'MFA-Status.ps1') -OutputPath $mfa
     $m = Import-Csv $mfa
     Assert-That ($m.IsMfaRegistered -eq 'True') 'MFA field missing'
+    Assert-That ($m.DisplayName -ceq "'=1+1") 'Formula-like display name must be escaped in the exported CSV'
     $inactive = Join-Path $tmp 'inactive.csv'
     & (Join-Path $root 'Users-who-have-not-logged-in-for-90-days.ps1') -OutputPath $inactive
     $i = @(Import-Csv $inactive)
@@ -40,7 +41,37 @@ try {
     $blocked = $false
     try { & (Join-Path $root 'MFA-Status.ps1') -OutputPath $mfa } catch { $blocked = $_.Exception.Message -match 'already exists' }
     Assert-That $blocked 'Existing output must not be overwritten'
-    Write-Host 'PASS: synthetic Graph reporting behavior'
+    # Verify the common CSV conversion used by all reports with synthetic fields.
+    . (Join-Path $root 'lib/ReportCsv.ps1')
+    $raw = [pscustomobject][ordered]@{
+        Equals = '=1+1'
+        Plus = '+1'
+        Minus = '-text'
+        At = '@text'
+        LeadingSpace = '  =1+1'
+        Tab = " `tplain"
+        Newline = "`nplain"
+        WideEquals = ([string][char]0xFF1D + '1+1')
+        Normal = 'normal,"quoted"'
+        Numeric = -2
+        Flag = $true
+        Missing = $null
+    }
+    $safe = $raw | ConvertTo-SpreadsheetSafeReportRow
+    foreach ($field in @('Equals','Plus','Minus','At','LeadingSpace','Tab','Newline','WideEquals')) {
+        Assert-That ($safe.$field -ceq ("'" + $raw.$field)) "Expected escaped field: $field"
+    }
+    Assert-That ($raw.Equals -ceq '=1+1') 'Original input must remain unchanged'
+    Assert-That ($safe.Normal -ceq $raw.Normal) 'Normal text changed'
+    Assert-That ($safe.Numeric -eq -2 -and $safe.Numeric -is [int]) 'Numeric value changed'
+    Assert-That ($safe.Flag -is [bool] -and $safe.Flag) 'Boolean value changed'
+    Assert-That ($null -eq $safe.Missing) 'Null value changed'
+    $safePath = Join-Path $tmp 'safe.csv'
+    $safe | Export-Csv -LiteralPath $safePath -NoTypeInformation -Encoding UTF8 -NoClobber
+    $roundTrip = Import-Csv -LiteralPath $safePath
+    Assert-That ($roundTrip.Normal -ceq $raw.Normal) 'CSV quoting changed normal text'
+    Assert-That ($roundTrip.Equals -ceq "'=1+1") 'CSV roundtrip lost the protective prefix'
+    Write-Host 'PASS: synthetic Graph reporting and CSV safety behavior'
 } finally {
     Remove-Item -LiteralPath $tmp -Recurse -Force
 }

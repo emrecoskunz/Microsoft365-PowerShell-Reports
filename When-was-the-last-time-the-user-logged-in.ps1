@@ -29,4 +29,5 @@ if ($report.Count -eq 0) {
     Write-Warning 'No matching records. No report was written.'
     return
 }
-$report | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding UTF8 -NoClobber
+. (Join-Path $PSScriptRoot 'lib/ReportCsv.ps1')
+$report | ConvertTo-SpreadsheetSafeReportRow | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding UTF8 -NoClobber

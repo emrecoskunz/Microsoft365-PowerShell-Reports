@@ -21,6 +21,10 @@ function Get-MgUser {
 function Get-MgAuditLogSignIn {
     param([switch]$All, [string]$Filter)
     if (-not $All -or $Filter -notmatch '^createdDateTime ge ') { throw 'Expected bounded paginated query' }
+    $timestamp = $Filter.Substring('createdDateTime ge '.Length)
+    $cutoff = [DateTimeOffset]::ParseExact($timestamp, "yyyy-MM-dd'T'HH:mm:ss'Z'",
+        [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal)
+    Assert-That ([Math]::Abs(($cutoff - [DateTimeOffset]::UtcNow.AddDays(-7)).TotalSeconds) -lt 60) 'Expected a Gregorian UTC cutoff seven days ago'
     [pscustomobject]@{CreatedDateTime=[DateTimeOffset]::UtcNow; UserPrincipalName='test@example.com'; UserDisplayName='Test'; AppDisplayName='Example'; IPAddress='192.0.2.1'; Location=@{CountryOrRegion='XX'}; Status=@{ErrorCode=0}}
 }
 try {
@@ -36,7 +40,13 @@ try {
     Assert-That (($i | Where-Object UserPrincipalName -eq 'old@example.com').Status -eq 'Inactive') 'Failed attempts must not reset successful sign-in'
     Assert-That (($i | Where-Object UserPrincipalName -eq 'unknown@example.com').Status -eq 'Unknown') 'Missing data must not be classified inactive'
     $signins = Join-Path $tmp 'signin.csv'
-    & (Join-Path $root 'When-was-the-last-time-the-user-logged-in.ps1') -OutputPath $signins
+    $savedCulture = [Globalization.CultureInfo]::CurrentCulture
+    try {
+        [Globalization.CultureInfo]::CurrentCulture = [Globalization.CultureInfo]::GetCultureInfo('th-TH')
+        & (Join-Path $root 'When-was-the-last-time-the-user-logged-in.ps1') -OutputPath $signins
+    } finally {
+        [Globalization.CultureInfo]::CurrentCulture = $savedCulture
+    }
     Assert-That ((Import-Csv $signins).ErrorCode -eq '0') 'Sign-in status missing'
     $blocked = $false
     try { & (Join-Path $root 'MFA-Status.ps1') -OutputPath $mfa } catch { $blocked = $_.Exception.Message -match 'already exists' }

@@ -26,11 +26,33 @@ function Get-AcceptedDomain {
 }
 function Get-EXOMailbox {
     param([string]$ResultSize,[string[]]$Properties)
+    if ($ResultSize -eq 'Unlimited' -and -not $Properties) {
+        [pscustomobject]@{DisplayName='@synthetic'; PrimarySmtpAddress='mailbox@example.com'}
+        return
+    }
     if ($ResultSize -ne 'Unlimited' -or $Properties -notcontains 'UserPrincipalName') { throw 'Expected required mailbox properties' }
     [pscustomobject]@{UserPrincipalName='first@EXAMPLE.COM'}
     [pscustomobject]@{UserPrincipalName='second@notexample.com'}
 }
+function Get-EXOMailboxStatistics {
+    param([string]$PrimarySmtpAddress)
+    if ($PrimarySmtpAddress -ne 'mailbox@example.com') { throw 'Unexpected mailbox identity' }
+    if ($script:simulateStatsFailure) { return }
+    [pscustomobject]@{ItemCount=17; TotalItemSize='1 MB (1048576 bytes)'}
+}
 try {
+    $storage = Join-Path $tmp 'storage.csv'
+    $script:simulateStatsFailure = $false
+    & (Join-Path $root 'Mailbox-storage-usage.ps1') -OutputPath $storage
+    $st = @(Import-Csv $storage)
+    Assert-That ($st.Count -eq 1) 'Expected one mailbox statistics record'
+    Assert-That ($st[0].DisplayName -ceq "'@synthetic") 'Storage report must escape formula-like names'
+    Assert-That ($st[0].ItemCount -eq '17') 'Storage item count missing'
+    $missingStats = Join-Path $tmp 'missingstats.csv'
+    $script:simulateStatsFailure = $true
+    $failed = $false
+    try { & (Join-Path $root 'Mailbox-storage-usage.ps1') -OutputPath $missingStats } catch { $failed = $_.Exception.Message -match 'exactly one mailbox statistics' }
+    Assert-That ($failed -and -not (Test-Path -LiteralPath $missingStats)) 'Missing statistics must fail without writing a partial report'
     $sender = Join-Path $tmp 'sender.csv'
     & (Join-Path $root 'Allow-Disallow-External-Senders.ps1') -OutputPath $sender -Mode All
     $s = @(Import-Csv $sender)

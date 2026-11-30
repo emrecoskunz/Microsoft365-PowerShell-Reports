@@ -25,6 +25,8 @@
 
 All reporting scripts pass rows through `lib/ReportCsv.ps1` before writing CSV. Potentially formula-like strings receive a leading apostrophe, including leading whitespace/control characters and common fullwidth formula prefixes. This is a deliberate data transformation for safer initial spreadsheet import; consumers that compare exact raw string values must account for it. Ordinary text, numeric values, booleans and nulls are preserved. The mitigation is not a universal guarantee across spreadsheet products, import settings or re-saves. Import untrusted columns as text, never enable active content, and protect the reports as sensitive data. Offline synthetic tests cover representative fields; live-tenant validation is still pending. Keep the `lib` directory with the scripts.
 
+For a repeatable, privacy-preserving test process, follow the [authorized test-tenant validation checklist](tenant-validation.md).
+
 ## References
 
 - https://learn.microsoft.com/en-us/powershell/module/exchange/get-exomailboxstatistics

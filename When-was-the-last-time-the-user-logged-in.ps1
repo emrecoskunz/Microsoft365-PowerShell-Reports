@@ -12,7 +12,7 @@ if (Test-Path -LiteralPath $OutputPath) {
     throw 'Output path already exists. Choose another file.'
 }
 # Export available interactive sign-in events in the requested time window.
-$cutoff = [DateTimeOffset]::UtcNow.AddDays(-$Days).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
+$cutoff = [DateTimeOffset]::UtcNow.AddDays(-$Days).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture)
 $report = @(Get-MgAuditLogSignIn -All -Filter "createdDateTime ge $cutoff" |
     ForEach-Object {
         [pscustomobject]@{

@@ -37,19 +37,23 @@ function Get-EXOMailbox {
 function Get-EXOMailboxStatistics {
     param([string]$PrimarySmtpAddress)
     if ($PrimarySmtpAddress -ne 'mailbox@example.com') { throw 'Unexpected mailbox identity' }
-    if ($script:simulateStatsFailure) { return }
     [pscustomobject]@{ItemCount=17; TotalItemSize='1 MB (1048576 bytes)'}
 }
 try {
     $storage = Join-Path $tmp 'storage.csv'
-    $script:simulateStatsFailure = $false
     & (Join-Path $root 'Mailbox-storage-usage.ps1') -OutputPath $storage
     $st = @(Import-Csv $storage)
     Assert-That ($st.Count -eq 1) 'Expected one mailbox statistics record'
     Assert-That ($st[0].DisplayName -ceq "'@synthetic") 'Storage report must escape formula-like names'
     Assert-That ($st[0].ItemCount -eq '17') 'Storage item count missing'
     $missingStats = Join-Path $tmp 'missingstats.csv'
-    $script:simulateStatsFailure = $true
+    # Replace the stand-in rather than rely on script-scoped state across script invocations.
+    function Get-EXOMailboxStatistics {
+        param([string]$PrimarySmtpAddress)
+        if ($PrimarySmtpAddress -ne 'mailbox@example.com') { throw 'Unexpected mailbox identity' }
+        # No statistics records returned.
+        return
+    }
     $failed = $false
     try { & (Join-Path $root 'Mailbox-storage-usage.ps1') -OutputPath $missingStats } catch { $failed = $_.Exception.Message -match 'exactly one mailbox statistics' }
     Assert-That ($failed -and -not (Test-Path -LiteralPath $missingStats)) 'Missing statistics must fail without writing a partial report'

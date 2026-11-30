@@ -1,0 +1,9 @@
+# Generated reports and local configuration
+*.csv
+*.xlsx
+.env
+.env.*
+*.pfx
+*.pem
+*.key
+*.log

@@ -2,7 +2,7 @@
 
 Read-only reporting scripts for authorized Microsoft 365 administrators and security teams. This project exports Exchange Online and Microsoft Entra ID reporting data to CSV; it does not change tenant configuration.
 
-**Status:** actively being modernized. See [report status](docs/report-status.md) for tested behavior, known limitations and remaining work.
+**Status:** all seven reporting scripts have been modernized; tenant validation is pending. See [report status](docs/report-status.md) for tested behavior, known limitations and remaining work.
 
 ## Requirements
 
@@ -24,6 +24,9 @@ Review module publishers and organizational policy before installation. No chang
 ```powershell
 Connect-ExchangeOnline -UserPrincipalName admin@example.com
 ./Mailbox-storage-usage.ps1 -OutputPath ./MailboxStorageUsageReport.csv
+./Allow-Disallow-External-Senders.ps1 -Mode All -OutputPath ./GroupSenderReport.csv
+./Domain-User-Counts-Report.ps1 -OutputPath ./DomainMailboxCounts.csv
+./Members-in-the-group.ps1 -OutputPath ./GroupMembershipReport.csv
 Disconnect-ExchangeOnline -Confirm:$false
 ```
 
@@ -48,7 +51,9 @@ Disconnect-MgGraph
 | MFA registration | Registration and capability, not enforcement by Conditional Access |
 | Inactive accounts | Last successful sign-in older than the threshold; missing timestamps explicitly labeled Unknown |
 | Sign-in events | Available Graph interactive sign-in events within the requested window |
-| Distribution groups, domain counts, group members | Existing scripts, modernization pending |
+| Group sender settings | Authentication requirement; not a complete mail flow audit |
+| Accepted domain counts | Mailbox UPN suffix counts, not total Entra users |
+| Group membership | Direct memberships and empty groups; no recursive expansion |
 
 Cloud APIs can return incomplete results due to retention, licensing and permissions; empty data is not evidence of compliance. Modernized scripts do not overwrite existing CSVs and stop on retrieval errors. Store exports securely; when opening in a spreadsheet import untrusted text columns as text to avoid formula interpretation. Do not commit actual reports.
 
@@ -57,6 +62,7 @@ Cloud APIs can return incomplete results due to retention, licensing and permiss
 ```powershell
 pwsh -NoProfile -File tests/Test-Syntax.ps1
 pwsh -NoProfile -File tests/Test-GraphReports.ps1
+pwsh -NoProfile -File tests/Test-ExchangeReports.ps1
 ```
 
 Offline checks use synthetic data only; live-tenant validation remains necessary. Read [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and the [MIT license](LICENSE).

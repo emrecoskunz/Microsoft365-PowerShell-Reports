@@ -1,5 +1,29 @@
-$distributionGroups = Get-DistributionGroup -ResultSize Unlimited | Where-Object { $_.RequireSenderAuthenticationEnabled -eq $true } | Select-Object DisplayName,PrimarySmtpAddress
-
-
-$csvFilePath = "C:\DistributionGroups-DisallowExternalSenders.csv"
-$distributionGroups | Export-Csv -Path $csvFilePath -NoTypeInformation -Encoding UTF8
+#Requires -Version 5.1
+[CmdletBinding()]
+param(
+    [ValidateNotNullOrEmpty()]
+    [string]$OutputPath = (Join-Path (Get-Location) 'DistributionGroupSenderReport.csv'),
+    [ValidateSet('Restricted','ExternalAllowed','All')]
+    [string]$Mode = 'Restricted'
+)
+$ErrorActionPreference = 'Stop'
+if (Test-Path -LiteralPath $OutputPath) {
+    throw 'Output path already exists. Choose another file.'
+}
+$report = @(foreach ($group in (Get-DistributionGroup -ResultSize Unlimited)) {
+    $authRequired = $group.RequireSenderAuthenticationEnabled
+    $state = if ($authRequired -is [bool] -and $authRequired) { 'AuthenticatedOnly' } elseif ($authRequired -is [bool] -and -not $authRequired) { 'ExternalNotBlockedByThisSetting' } else { 'Unknown' }
+    if ($Mode -eq 'Restricted' -and $state -ne 'AuthenticatedOnly') { continue }
+    if ($Mode -eq 'ExternalAllowed' -and $state -ne 'ExternalNotBlockedByThisSetting') { continue }
+    [pscustomobject]@{
+        DisplayName = $group.DisplayName
+        PrimarySmtpAddress = [string]$group.PrimarySmtpAddress
+        RequireSenderAuthenticationEnabled = $authRequired
+        SenderAuthenticationState = $state
+    }
+})
+if ($report.Count -eq 0) {
+    Write-Warning 'No matching records. No report was written.'
+    return
+}
+$report | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding UTF8 -NoClobber

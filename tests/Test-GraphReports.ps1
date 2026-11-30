@@ -1,0 +1,46 @@
+# Offline behavior checks using synthetic cmdlet stand-ins.
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
+$null = New-Item -ItemType Directory -Path $tmp
+function Assert-That([bool]$Condition, [string]$Message) {
+    if (-not $Condition) { throw $Message }
+}
+function Get-MgReportAuthenticationMethodUserRegistrationDetail {
+    param([switch]$All)
+    if (-not $All) { throw 'Expected pagination' }
+    [pscustomobject]@{UserPrincipalName='test@example.com'; UserDisplayName='Test'; IsMfaRegistered=$true; IsMfaCapable=$true; MethodsRegistered=@('exampleMethod')}
+}
+function Get-MgUser {
+    param([switch]$All, [string[]]$Property)
+    if (-not $All -or ($Property -join ',') -notmatch 'SignInActivity') { throw 'Expected requested activity and pagination' }
+    [pscustomobject]@{DisplayName='Recent'; UserPrincipalName='recent@example.com'; AccountEnabled=$true; SignInActivity=@{LastSuccessfulSignInDateTime=[DateTimeOffset]::UtcNow.AddDays(-1)}}
+    [pscustomobject]@{DisplayName='Old'; UserPrincipalName='old@example.com'; AccountEnabled=$true; SignInActivity=@{LastSuccessfulSignInDateTime=[DateTimeOffset]::UtcNow.AddDays(-100);LastSignInDateTime=[DateTimeOffset]::UtcNow}}
+    [pscustomobject]@{DisplayName='Unknown'; UserPrincipalName='unknown@example.com'; AccountEnabled=$true; SignInActivity=$null}
+}
+function Get-MgAuditLogSignIn {
+    param([switch]$All, [string]$Filter)
+    if (-not $All -or $Filter -notmatch '^createdDateTime ge ') { throw 'Expected bounded paginated query' }
+    [pscustomobject]@{CreatedDateTime=[DateTimeOffset]::UtcNow; UserPrincipalName='test@example.com'; UserDisplayName='Test'; AppDisplayName='Example'; IPAddress='192.0.2.1'; Location=@{CountryOrRegion='XX'}; Status=@{ErrorCode=0}}
+}
+try {
+    $mfa = Join-Path $tmp 'mfa.csv'
+    & (Join-Path $root 'MFA-Status.ps1') -OutputPath $mfa
+    $m = Import-Csv $mfa
+    Assert-That ($m.IsMfaRegistered -eq 'True') 'MFA field missing'
+    $inactive = Join-Path $tmp 'inactive.csv'
+    & (Join-Path $root 'Users-who-have-not-logged-in-for-90-days.ps1') -OutputPath $inactive
+    $i = @(Import-Csv $inactive)
+    Assert-That ($i.Count -eq 2) 'Recent account should be excluded'
+    Assert-That (($i | Where-Object UserPrincipalName -eq 'old@example.com').Status -eq 'Inactive') 'Failed attempts must not reset successful sign-in'
+    Assert-That (($i | Where-Object UserPrincipalName -eq 'unknown@example.com').Status -eq 'Unknown') 'Missing data must not be classified inactive'
+    $signins = Join-Path $tmp 'signin.csv'
+    & (Join-Path $root 'When-was-the-last-time-the-user-logged-in.ps1') -OutputPath $signins
+    Assert-That ((Import-Csv $signins).ErrorCode -eq '0') 'Sign-in status missing'
+    $blocked = $false
+    try { & (Join-Path $root 'MFA-Status.ps1') -OutputPath $mfa } catch { $blocked = $_.Exception.Message -match 'already exists' }
+    Assert-That $blocked 'Existing output must not be overwritten'
+    Write-Host 'PASS: synthetic Graph reporting behavior'
+} finally {
+    Remove-Item -LiteralPath $tmp -Recurse -Force
+}

@@ -1,95 +1,66 @@
----
+# Microsoft 365 PowerShell Reports
 
-# Microsoft365 PowerShell Reports
+Read-only reporting scripts for authorized Microsoft 365 administrators and security teams. This project exports Exchange Online and Microsoft Entra ID reporting data to CSV; it does not change tenant configuration.
 
-This project is designed to help you create various reports using PowerShell in a Microsoft 365 environment. Follow the steps below to set up the necessary configurations and access your reports.
+**Status:** actively being modernized. See [report status](docs/report-status.md) for tested behavior, known limitations and remaining work.
 
 ## Requirements
 
-To ensure the scripts run smoothly, you need to install the following module:
-
-1. **Exchange Online Management Module:** This is required to interact with Microsoft 365 Exchange Online. You can install the module by running the following command in PowerShell:
-   ```powershell
-   Install-Module -Name ExchangeOnlineManagement
-   ```
-
-## Step 1: Set PowerShell Execution Policy
-
-To allow scripts from external sources to run, adjust your execution policy using the following command:
+- PowerShell 7 recommended (individual scripts require PowerShell 5.1 or later).
+- An authorized test tenant, appropriate reporting roles, and relevant Microsoft licensing.
+- Exchange Online Management and/or the relevant Microsoft Graph PowerShell modules.
 
 ```powershell
-Set-ExecutionPolicy RemoteSigned -Scope CurrentUser
+Install-Module ExchangeOnlineManagement -Scope CurrentUser
+Install-Module Microsoft.Graph.Authentication -Scope CurrentUser
+Install-Module Microsoft.Graph.Reports -Scope CurrentUser
+Install-Module Microsoft.Graph.Users -Scope CurrentUser
 ```
 
-**Note:** The `RemoteSigned` policy allows locally created scripts to run while requiring that scripts downloaded from the internet have a digital signature. This is important for enhancing system security.
+Review module publishers and organizational policy before installation. No change to execution policy is required by this guide.
 
-## Step 2: Import the Exchange Online Module
-
-To import the Exchange Online Management module, execute the following command:
+## Exchange Online
 
 ```powershell
-Import-Module ExchangeOnlineManagement
+Connect-ExchangeOnline -UserPrincipalName admin@example.com
+./Mailbox-storage-usage.ps1 -OutputPath ./MailboxStorageUsageReport.csv
+Disconnect-ExchangeOnline -Confirm:$false
 ```
 
-This command loads the necessary module into your PowerShell session, allowing you to interact with Exchange Online.
+## Microsoft Entra ID / Graph
 
-## Step 3: Connect to Exchange Online
-
-Use the following command to connect to your Exchange Online environment:
+Use an authorized reporting account with the required consent, roles and licensing. Grant only the scopes needed for the report you run.
 
 ```powershell
-Connect-ExchangeOnline -UserPrincipalName domain.com -ShowProgress $true
+Connect-MgGraph -Scopes 'AuditLog.Read.All'
+./MFA-Status.ps1 -OutputPath ./MFARegistrationReport.csv
+./When-was-the-last-time-the-user-logged-in.ps1 -Days 7 -OutputPath ./UserSignInReport.csv
+Disconnect-MgGraph
+
+Connect-MgGraph -Scopes 'User.Read.All','AuditLog.Read.All'
+./Users-who-have-not-logged-in-for-90-days.ps1 -InactiveDays 90 -OutputPath ./InactiveUsersReport.csv
+Disconnect-MgGraph
 ```
 
-**Attention:** Don’t forget to replace `domain.com` with your actual username. This command will help you connect to Exchange Online and display a progress bar during the connection process.
+| Report | Description |
+| --- | --- |
+| Mailbox storage | Mailbox item counts and total size |
+| MFA registration | Registration and capability, not enforcement by Conditional Access |
+| Inactive accounts | Last successful sign-in older than the threshold; missing timestamps explicitly labeled Unknown |
+| Sign-in events | Available Graph interactive sign-in events within the requested window |
+| Distribution groups, domain counts, group members | Existing scripts, modernization pending |
 
+Cloud APIs can return incomplete results due to retention, licensing and permissions; empty data is not evidence of compliance. Modernized scripts do not overwrite existing CSVs and stop on retrieval errors. Store exports securely; when opening in a spreadsheet import untrusted text columns as text to avoid formula interpretation. Do not commit actual reports.
 
----
-
-
-# Microsoft365 PowerShell Reports
-
-Bu repo, Microsoft 365 ortamında PowerShell kullanarak raporlar oluşturmanızı sağlamak için çeşitli scriptler içerir. Aşağıda, gerekli adımlar ve kullanılan komutlar hakkında bilgiler bulunmaktadır.
-
-## Gereksinimler
-
-Bu scriptlerin çalışabilmesi için aşağıdaki modüllerin yüklü olduğundan emin olun:
-
-**Exchange Online Management Modülü:** Microsoft 365 Exchange Online ile etkileşim kurmak için gereklidir.
-   
-   Bu modülü yüklemek için PowerShell'de aşağıdaki komutu çalıştırın:
-   ```powershell
-   Install-Module -Name ExchangeOnlineManagement
-   ```
-
-## Adım 1: PowerShell Çalışma Politikası Ayarlama
-
-PowerShell'in dış kaynaklardan script çalıştırmasına izin vermek için aşağıdaki komutu kullanarak çalışma politikasını ayarlayın:
+## Development and contribution
 
 ```powershell
-Set-ExecutionPolicy RemoteSigned -Scope CurrentUser
+pwsh -NoProfile -File tests/Test-Syntax.ps1
+pwsh -NoProfile -File tests/Test-GraphReports.ps1
 ```
 
-**Açıklama:** `RemoteSigned` politikası, yerel olarak oluşturulan scriptlerin çalışmasına izin verirken, uzaktan indirilmiş scriptlerin dijital imzaya sahip olmasını gerektirir. Bu, güvenliği artırmak için önemlidir.
+Offline checks use synthetic data only; live-tenant validation remains necessary. Read [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and the [MIT license](LICENSE).
 
-## Adım 2: Exchange Online Modülünü İçe Aktarma
+## Türkçe
 
-Exchange Online Management modülünü içe aktarmak için aşağıdaki komutu çalıştırın:
-
-```powershell
-Import-Module ExchangeOnlineManagement
-```
-
-**Açıklama:** Bu komut, Exchange Online ile etkileşimde bulunmanızı sağlayan gerekli modülü PowerShell oturumunuza yükler.
-
-## Adım 3: Exchange Online'a Bağlanma
-
-Exchange Online ortamınıza bağlanmak için aşağıdaki komutu kullanın:
-
-```powershell
-Connect-ExchangeOnline -UserPrincipalName domain.com -ShowProgress $true
-```
-
-**Açıklama:** `domain.com` kısmını kendi kullanıcı adınızla değiştirin. Bu komut, Exchange Online'a bağlanmanızı sağlar ve bağlanma işlemi sırasında ilerleme çubuğunu gösterir.
-
-
+Microsoft 365 ve Entra ID yöneticileri için salt okunur raporlama scriptleri. MFA kaydı, son başarılı oturum, oturum olayları ve posta kutusu kullanımını CSV olarak dışa aktarır. Önce test ortamında çalıştırın, gerekli en düşük yetkileri kullanın ve gerçek raporları GitHub'a yüklemeyin. MFA kaydı MFA zorunluluğu anlamına gelmez; eksik oturum verileri Unknown olarak işaretlenir.

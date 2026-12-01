@@ -21,8 +21,14 @@ function Get-DistributionGroupMember {
     }
 }
 function Get-AcceptedDomain {
+    param([string]$ResultSize)
     [pscustomobject]@{DomainName='example.com'}
     [pscustomobject]@{DomainName='example.net'}
+    # Exchange Online returns at most 1,000 rows unless Unlimited is requested.
+    $additionalCount = if ($ResultSize -eq 'Unlimited') { 1000 } else { 998 }
+    for ($index = 1; $index -le $additionalCount; $index++) {
+        [pscustomobject]@{DomainName=('fixture-{0:D4}.example.org' -f $index)}
+    }
 }
 function Get-EXOMailbox {
     param([string]$ResultSize,[string[]]$Properties)
@@ -33,6 +39,7 @@ function Get-EXOMailbox {
     if ($ResultSize -ne 'Unlimited' -or $Properties -notcontains 'UserPrincipalName') { throw 'Expected required mailbox properties' }
     [pscustomobject]@{UserPrincipalName='first@EXAMPLE.COM'}
     [pscustomobject]@{UserPrincipalName='second@notexample.com'}
+    [pscustomobject]@{UserPrincipalName='third@FIXTURE-0999.EXAMPLE.ORG'}
 }
 function Get-EXOMailboxStatistics {
     param([string]$PrimarySmtpAddress)
@@ -68,8 +75,11 @@ try {
     $domain = Join-Path $tmp 'domains.csv'
     & (Join-Path $root 'Domain-User-Counts-Report.ps1') -OutputPath $domain
     $d = @(Import-Csv $domain)
+    Assert-That ($d.Count -eq 1002) 'All 1,002 accepted domains must appear, including rows past the default limit'
     Assert-That (($d | Where-Object DomainName -eq 'example.com').MailboxUpnCount -eq '1') 'Domain suffix must match exactly and case-insensitively'
     Assert-That (($d | Where-Object DomainName -eq 'example.net').MailboxUpnCount -eq '0') 'Zero counts must be preserved'
+    Assert-That (($d | Where-Object DomainName -eq 'fixture-0999.example.org').MailboxUpnCount -eq '1') 'Domains past the default limit must retain mailbox counts'
+    Assert-That (($d | Where-Object DomainName -eq 'fixture-1000.example.org').MailboxUpnCount -eq '0') 'Domains past the default limit must retain zero counts'
     $members = Join-Path $tmp 'members.csv'
     & (Join-Path $root 'Members-in-the-group.ps1') -OutputPath $members
     $m = @(Import-Csv $members)

@@ -9,7 +9,7 @@ if (Test-Path -LiteralPath $OutputPath) {
     throw 'Output path already exists. Choose another file.'
 }
 # Counts returned mailbox UPN suffixes, not all directory users.
-$domains = @(Get-AcceptedDomain)
+$domains = @(Get-AcceptedDomain -ResultSize Unlimited)
 $counts = @{}
 foreach ($domain in $domains) {
     $name = ([string]$domain.DomainName).Trim().TrimEnd('.').ToLowerInvariant()

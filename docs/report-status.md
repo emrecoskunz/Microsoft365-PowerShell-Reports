@@ -16,7 +16,7 @@
 - Last successful sign-in is distinct from a sign-in attempt. Missing historical data remains Unknown and is not evidence of inactivity.
 - Sign-in reports contain available events, not all historical activity. The default Graph sign-in endpoint returns interactive sign-ins; retention and licensing vary.
 - Sender authentication is one mail delivery control; other transport rules, moderation or sender restrictions may still block external mail.
-- Domain counts are based on the UPN suffix of returned mailboxes, not all Entra users. Unmatched domains are not counted.
+- Counts include only returned mailboxes whose UPN suffix exactly matches an accepted domain. The Exchange Online query requests all accepted domains, including those beyond the default 1,000-result limit. [Get-AcceptedDomain parameter reference](https://learn.microsoft.com/en-us/powershell/module/exchangepowershell/get-accepteddomain#-resultsize)
 - Group membership is direct only and excludes dynamic group expansion and Microsoft 365 Unified Groups.
 - Column and output filename changes in these scripts may affect existing automation.
 - Synthetic offline tests cannot prove tenant permission, data completeness or runtime API compatibility.

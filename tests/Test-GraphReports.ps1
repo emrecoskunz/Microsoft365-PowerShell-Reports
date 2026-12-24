@@ -28,6 +28,16 @@ function Get-MgAuditLogSignIn {
     [pscustomobject]@{CreatedDateTime=[DateTimeOffset]::UtcNow; UserPrincipalName='test@example.com'; UserDisplayName='Test'; AppDisplayName='Example'; IPAddress='192.0.2.1'; Location=@{CountryOrRegion='XX'}; Status=@{ErrorCode=0}}
 }
 try {
+    $preview = Join-Path $root 'examples/Preview-InactiveUsers.ps1'
+    $samplePath = Join-Path $tmp 'preview.csv'
+    $sample = @(& $preview -OutputPath $samplePath)
+    Assert-That ($sample.Count -eq 2) 'Expected two sample rows'
+    Assert-That (($sample | Where-Object DisplayName -eq 'Dormant').Status -eq 'Inactive') 'Dormant sample missing'
+    Assert-That (($sample | Where-Object DisplayName -eq 'NoHistory').Status -eq 'Unknown') 'Missing history must stay unknown'
+    Assert-That ((Get-Command Get-MgUser).CommandType -eq 'Function') 'Sample alias leaked into caller'
+    $blocked = $false
+    try { & $preview -OutputPath $samplePath } catch { $blocked = $_.Exception.Message -match 'already exists' }
+    Assert-That $blocked 'Preview must refuse an existing CSV'
     $mfa = Join-Path $tmp 'mfa.csv'
     & (Join-Path $root 'MFA-Status.ps1') -OutputPath $mfa
     $m = Import-Csv $mfa

@@ -4,7 +4,27 @@ Read-only reporting scripts for authorized Microsoft 365 administrators and secu
 
 **Status:** all seven reporting scripts have been modernized; tenant validation is pending. See [report status](docs/report-status.md) for tested behavior, known limitations and remaining work.
 
-## Requirements
+## Try a report offline
+
+Download or clone the entire repository. From its root, run this in PowerShell 5.1 or later.
+The preview supplies three synthetic accounts to the actual inactive-user report.
+It needs no Microsoft 365 tenant, sign-in or Graph modules.
+
+```powershell
+./examples/Preview-InactiveUsers.ps1 | Format-Table DisplayName, Status
+```
+
+| Account | What to expect |
+| --- | --- |
+| Dormant | `Inactive` because the last successful sign-in was 120 days ago |
+| NoHistory | `Unknown` because there is no sign-in history |
+| Recent | Omitted because the last sign-in was within 90 days |
+
+The preview writes two rows to `SampleInactiveUsers.csv` in your current directory.
+For another run, pass a fresh filename with `-OutputPath ./Sample2.csv`.
+Existing reports are never overwritten.
+
+## Requirements for live reports
 
 - PowerShell 7 recommended (individual scripts require PowerShell 5.1 or later).
 - An authorized test tenant, appropriate reporting roles, and relevant Microsoft licensing.

@@ -33,4 +33,4 @@ if ($report.Count -eq 0) {
     return
 }
 . (Join-Path $PSScriptRoot 'lib/ReportCsv.ps1')
-$report | ConvertTo-SpreadsheetSafeReportRow | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding UTF8 -NoClobber
+Export-ReportCsv -Rows $report -OutputPath $OutputPath

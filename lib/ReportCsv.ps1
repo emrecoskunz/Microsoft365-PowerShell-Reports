@@ -21,3 +21,24 @@ function ConvertTo-SpreadsheetSafeReportRow {
         [pscustomobject]$row
     }
 }
+
+function Export-ReportCsv {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [psobject[]]$Rows,
+        [Parameter(Mandatory)]
+        [string]$OutputPath
+    )
+
+    $options = @{
+        LiteralPath = $OutputPath
+        Encoding = 'UTF8'
+        NoClobber = $true
+    }
+    # Windows PowerShell emits a #TYPE line by default. PowerShell 6+ omits it.
+    if ($PSVersionTable.PSVersion.Major -lt 6) {
+        $options.NoTypeInformation = $true
+    }
+    $Rows | ConvertTo-SpreadsheetSafeReportRow | Export-Csv @options
+}

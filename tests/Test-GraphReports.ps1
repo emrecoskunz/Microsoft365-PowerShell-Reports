@@ -1,7 +1,8 @@
 # Offline behavior checks using synthetic cmdlet stand-ins.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
+# Brackets exercise literal path handling even on a plain CI runner.
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ('report [test] ' + [Guid]::NewGuid().ToString())
 $null = New-Item -ItemType Directory -Path $tmp
 function Assert-That([bool]$Condition, [string]$Message) {
     if (-not $Condition) { throw $Message }
@@ -30,7 +31,12 @@ function Get-MgAuditLogSignIn {
 try {
     $preview = Join-Path $root 'examples/Preview-InactiveUsers.ps1'
     $samplePath = Join-Path $tmp 'preview.csv'
-    $sample = @(& $preview -OutputPath $samplePath)
+    $sample = @(& {
+        $WarningPreference = 'Stop'
+        & $preview -OutputPath $samplePath
+    })
+    $header = Get-Content -LiteralPath $samplePath -TotalCount 1
+    Assert-That ($header -notmatch '^#TYPE') 'The first CSV line must be the header on every PowerShell version'
     Assert-That ($sample.Count -eq 2) 'Expected two sample rows'
     Assert-That (($sample | Where-Object DisplayName -eq 'Dormant').Status -eq 'Inactive') 'Dormant sample missing'
     Assert-That (($sample | Where-Object DisplayName -eq 'NoHistory').Status -eq 'Unknown') 'Missing history must stay unknown'
@@ -40,12 +46,12 @@ try {
     Assert-That $blocked 'Preview must refuse an existing CSV'
     $mfa = Join-Path $tmp 'mfa.csv'
     & (Join-Path $root 'MFA-Status.ps1') -OutputPath $mfa
-    $m = Import-Csv $mfa
+    $m = Import-Csv -LiteralPath $mfa
     Assert-That ($m.IsMfaRegistered -eq 'True') 'MFA field missing'
     Assert-That ($m.DisplayName -ceq "'=1+1") 'Formula-like display name must be escaped in the exported CSV'
     $inactive = Join-Path $tmp 'inactive.csv'
     & (Join-Path $root 'Users-who-have-not-logged-in-for-90-days.ps1') -OutputPath $inactive
-    $i = @(Import-Csv $inactive)
+    $i = @(Import-Csv -LiteralPath $inactive)
     Assert-That ($i.Count -eq 2) 'Recent account should be excluded'
     Assert-That (($i | Where-Object UserPrincipalName -eq 'old@example.com').Status -eq 'Inactive') 'Failed attempts must not reset successful sign-in'
     Assert-That (($i | Where-Object UserPrincipalName -eq 'unknown@example.com').Status -eq 'Unknown') 'Missing data must not be classified inactive'
@@ -57,7 +63,7 @@ try {
     } finally {
         [Globalization.CultureInfo]::CurrentCulture = $savedCulture
     }
-    Assert-That ((Import-Csv $signins).ErrorCode -eq '0') 'Sign-in status missing'
+    Assert-That ((Import-Csv -LiteralPath $signins).ErrorCode -eq '0') 'Sign-in status missing'
     $blocked = $false
     try { & (Join-Path $root 'MFA-Status.ps1') -OutputPath $mfa } catch { $blocked = $_.Exception.Message -match 'already exists' }
     Assert-That $blocked 'Existing output must not be overwritten'
@@ -87,7 +93,10 @@ try {
     Assert-That ($safe.Flag -is [bool] -and $safe.Flag) 'Boolean value changed'
     Assert-That ($null -eq $safe.Missing) 'Null value changed'
     $safePath = Join-Path $tmp 'safe.csv'
-    $safe | Export-Csv -LiteralPath $safePath -NoTypeInformation -Encoding UTF8 -NoClobber
+    Export-ReportCsv -Rows $raw -OutputPath $safePath
+    $blocked = $false
+    try { Export-ReportCsv -Rows $raw -OutputPath $safePath } catch { $blocked = $true }
+    Assert-That $blocked 'The CSV writer must refuse an existing report'
     $roundTrip = Import-Csv -LiteralPath $safePath
     Assert-That ($roundTrip.Normal -ceq $raw.Normal) 'CSV quoting changed normal text'
     Assert-That ($roundTrip.Equals -ceq "'=1+1") 'CSV roundtrip lost the protective prefix'

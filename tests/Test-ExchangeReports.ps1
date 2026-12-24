@@ -1,7 +1,8 @@
 # Synthetic test fixtures; never connect to a tenant.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
+# Brackets exercise literal path handling even on a plain CI runner.
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ('report [test] ' + [Guid]::NewGuid().ToString())
 $null = New-Item -ItemType Directory -Path $tmp
 function Assert-That([bool]$Condition, [string]$Message) {
     if (-not $Condition) { throw $Message }
@@ -55,7 +56,7 @@ function Get-EXOMailboxStatistics {
 try {
     $storage = Join-Path $tmp 'storage.csv'
     & (Join-Path $root 'Mailbox-storage-usage.ps1') -OutputPath $storage
-    $st = @(Import-Csv $storage)
+    $st = @(Import-Csv -LiteralPath $storage)
     Assert-That ($st.Count -eq 1) 'Expected one mailbox statistics record'
     Assert-That ($st[0].DisplayName -ceq "'@synthetic") 'Storage report must escape formula-like names'
     Assert-That ($st[0].ItemCount -eq '17') 'Storage item count missing'
@@ -72,15 +73,15 @@ try {
     Assert-That ($failed -and -not (Test-Path -LiteralPath $missingStats)) 'Missing statistics must fail without writing a partial report'
     $sender = Join-Path $tmp 'sender.csv'
     & (Join-Path $root 'Allow-Disallow-External-Senders.ps1') -OutputPath $sender -Mode All
-    $s = @(Import-Csv $sender)
+    $s = @(Import-Csv -LiteralPath $sender)
     Assert-That ($s.Count -eq 3) 'All mode must preserve all three states'
     Assert-That (($s | Where-Object DisplayName -eq 'Unknown').SenderAuthenticationState -eq 'Unknown') 'Missing value must not be interpreted as external allowed'
     $only = Join-Path $tmp 'restricted.csv'
     & (Join-Path $root 'Allow-Disallow-External-Senders.ps1') -OutputPath $only
-    Assert-That (@(Import-Csv $only).Count -eq 1) 'Default mode must preserve restricted filtering'
+    Assert-That (@(Import-Csv -LiteralPath $only).Count -eq 1) 'Default mode must preserve restricted filtering'
     $domain = Join-Path $tmp 'domains.csv'
     & (Join-Path $root 'Domain-User-Counts-Report.ps1') -OutputPath $domain
-    $d = @(Import-Csv $domain)
+    $d = @(Import-Csv -LiteralPath $domain)
     Assert-That ($d.Count -eq 1002) 'All 1,002 accepted domains must appear, including rows past the default limit'
     Assert-That (($d | Where-Object DomainName -eq 'example.com').MailboxUpnCount -eq '1') 'Domain suffix must match exactly and case-insensitively'
     Assert-That (($d | Where-Object DomainName -eq 'example.net').MailboxUpnCount -eq '0') 'Zero counts must be preserved'
@@ -90,7 +91,7 @@ try {
     $domainScenario = 'noMailboxes'
     $zeroPath = Join-Path $tmp 'no-mailboxes.csv'
     & $domainScript -OutputPath $zeroPath
-    $zeroRows = @(Import-Csv $zeroPath)
+    $zeroRows = @(Import-Csv -LiteralPath $zeroPath)
     Assert-That (($zeroRows.DomainName -join ',') -eq 'example.com,example.net') 'Keep every domain when no mailboxes are returned'
     Assert-That (($zeroRows.MailboxUpnCount -join ',') -eq '0,0') 'Empty mailbox results must retain explicit zero counts'
     $domainScenario = 'noDomains'
@@ -101,7 +102,7 @@ try {
     $domainScenario = 'normal'
     $members = Join-Path $tmp 'members.csv'
     & (Join-Path $root 'Members-in-the-group.ps1') -OutputPath $members
-    $m = @(Import-Csv $members)
+    $m = @(Import-Csv -LiteralPath $members)
     Assert-That ($m.Count -eq 3) 'Empty groups must be visible'
     Assert-That (@($m | Where-Object MembershipState -eq 'Empty').Count -eq 2) 'Expected two empty groups'
     $blocked = $false

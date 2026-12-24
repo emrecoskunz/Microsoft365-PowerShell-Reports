@@ -20,10 +20,13 @@ function Get-DistributionGroupMember {
         [pscustomobject]@{Name='Synthetic member';PrimarySmtpAddress='member@example.com';RecipientTypeDetails='UserMailbox'}
     }
 }
+$domainScenario = 'normal'
 function Get-AcceptedDomain {
     param([string]$ResultSize)
+    if ($domainScenario -eq 'noDomains') { return }
     [pscustomobject]@{DomainName='example.com'}
     [pscustomobject]@{DomainName='example.net'}
+    if ($domainScenario -eq 'noMailboxes') { return }
     # Exchange Online returns at most 1,000 rows unless Unlimited is requested.
     $additionalCount = if ($ResultSize -eq 'Unlimited') { 1000 } else { 998 }
     for ($index = 1; $index -le $additionalCount; $index++) {
@@ -37,7 +40,10 @@ function Get-EXOMailbox {
         return
     }
     if ($ResultSize -ne 'Unlimited' -or $Properties -notcontains 'UserPrincipalName') { throw 'Expected required mailbox properties' }
+    if ($domainScenario -eq 'noDomains') { throw 'Mailbox query with no accepted domains' }
+    if ($domainScenario -eq 'noMailboxes') { return }
     [pscustomobject]@{UserPrincipalName='first@EXAMPLE.COM'}
+    [pscustomobject]@{UserPrincipalName='child@sub.example.com'}
     [pscustomobject]@{UserPrincipalName='second@notexample.com'}
     [pscustomobject]@{UserPrincipalName='third@FIXTURE-0999.EXAMPLE.ORG'}
 }
@@ -80,6 +86,19 @@ try {
     Assert-That (($d | Where-Object DomainName -eq 'example.net').MailboxUpnCount -eq '0') 'Zero counts must be preserved'
     Assert-That (($d | Where-Object DomainName -eq 'fixture-0999.example.org').MailboxUpnCount -eq '1') 'Domains past the default limit must retain mailbox counts'
     Assert-That (($d | Where-Object DomainName -eq 'fixture-1000.example.org').MailboxUpnCount -eq '0') 'Domains past the default limit must retain zero counts'
+    $domainScript = Join-Path $root 'Domain-User-Counts-Report.ps1'
+    $domainScenario = 'noMailboxes'
+    $zeroPath = Join-Path $tmp 'no-mailboxes.csv'
+    & $domainScript -OutputPath $zeroPath
+    $zeroRows = @(Import-Csv $zeroPath)
+    Assert-That (($zeroRows.DomainName -join ',') -eq 'example.com,example.net') 'Keep every domain when no mailboxes are returned'
+    Assert-That (($zeroRows.MailboxUpnCount -join ',') -eq '0,0') 'Empty mailbox results must retain explicit zero counts'
+    $domainScenario = 'noDomains'
+    $emptyPath = Join-Path $tmp 'no-domains.csv'
+    & $domainScript -OutputPath $emptyPath -WarningVariable warnings -WarningAction SilentlyContinue
+    Assert-That ($warnings.Count -eq 1 -and $warnings[0].Message -like '*no accepted domains*') 'Explain why the mailbox query was skipped'
+    Assert-That (-not (Test-Path -LiteralPath $emptyPath)) 'Do not write a CSV when no accepted domains are returned'
+    $domainScenario = 'normal'
     $members = Join-Path $tmp 'members.csv'
     & (Join-Path $root 'Members-in-the-group.ps1') -OutputPath $members
     $m = @(Import-Csv $members)

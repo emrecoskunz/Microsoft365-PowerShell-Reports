@@ -10,6 +10,10 @@ if (Test-Path -LiteralPath $OutputPath) {
 }
 # Counts returned mailbox UPN suffixes, not all directory users.
 $domains = @(Get-AcceptedDomain -ResultSize Unlimited)
+if ($domains.Count -eq 0) {
+    Write-Warning 'Exchange returned no accepted domains. Skipped the mailbox query and CSV export.'
+    return
+}
 $counts = @{}
 foreach ($domain in $domains) {
     $name = ([string]$domain.DomainName).Trim().TrimEnd('.').ToLowerInvariant()
@@ -28,9 +32,5 @@ foreach ($mailbox in (Get-EXOMailbox -ResultSize Unlimited -Properties UserPrinc
 $report = @(foreach ($name in ($counts.Keys | Sort-Object)) {
     [pscustomobject]@{ DomainName = $name; MailboxUpnCount = $counts[$name] }
 })
-if ($report.Count -eq 0) {
-    Write-Warning 'No matching records. No report was written.'
-    return
-}
 . (Join-Path $PSScriptRoot 'lib/ReportCsv.ps1')
 $report | ConvertTo-SpreadsheetSafeReportRow | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding UTF8 -NoClobber
